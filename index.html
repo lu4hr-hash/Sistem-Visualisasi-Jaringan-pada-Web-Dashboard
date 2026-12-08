@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<!--
+  index.html — NetPulse Studio 2.0
+  Struktur antarmuka utama aplikasi berbasis 3 panel adaptif:
+  1) Topbar & Context Ribbon + Strip Telemetri KPI
+  2) Studio Grid: Panel 1 (Aliran Paket & Filter) | Panel 2 (Visualisasi Interaktif 5 Tab) | Panel 3 (Snapshot Cepat)
+  3) Modal Builder Paket Custom & Modal Panduan Belajar
+-->
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NetPulse Studio 2.0 — Visualisasi Paket Jaringan (C11 + C++17)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect x='2' y='2' width='24' height='24' rx='7' fill='%230b1120' stroke='%2338bdf8' stroke-width='2'/%3E%3Ccircle cx='8.5' cy='14' r='2.5' fill='%23fbbf24'/%3E%3Ccircle cx='19.5' cy='8.5' r='2.5' fill='%2334d399'/%3E%3Ccircle cx='19.5' cy='19.5' r='2.5' fill='%23a78bfa'/%3E%3Cpath d='M10.8 12.8 L17.2 9.6 M10.8 15.2 L17.2 18.4' stroke='%2338bdf8' stroke-width='1.8'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Command Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+            <rect x="2" y="2" width="24" height="24" rx="7" stroke="var(--accent)" stroke-width="1.8" fill="var(--accent-soft)" />
+            <circle cx="8.5" cy="14" r="2.5" fill="var(--osi-2)" />
+            <circle cx="19.5" cy="8.5" r="2.5" fill="var(--osi-3)" />
+            <circle cx="19.5" cy="19.5" r="2.5" fill="var(--osi-4)" />
+            <path d="M10.8 12.8 L17.2 9.6 M10.8 15.2 L17.2 18.4" stroke="var(--accent)" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title-line">
+            <h1>NetPulse Studio <span class="ver-tag">2.0</span></h1>
+            <span class="engine-badge" id="engineBadge" title="Status mesin pemrosesan paket">
+              <span class="engine-dot"></span>
+              <span id="engineBadgeText">Memeriksa Engine...</span>
+            </span>
+          </div>
+          <span class="brand-sub">Visualisasi Paket Jaringan Terpadu · Core C11 + C++17 + Npcap</span>
+        </div>
+      </div>
+
+      <nav class="mode-switcher" aria-label="Mode Operasi">
+        <button class="mode-btn active" data-mode="simulation">🌐 Simulasi Topologi</button>
+        <button class="mode-btn" data-mode="capture">📂 File PCAP / PCAPNG</button>
+        <button class="mode-btn" data-mode="live">📡 Live Npcap</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <button class="btn-secondary" id="btnOpenGuide" title="Buka panduan cara membaca paket & interaksi">❓ Panduan</button>
+        <button class="btn-secondary" id="btnToggleTheme" title="Ubah tema Dark / Light">🌙 Dark</button>
+        <button class="btn-secondary" id="btnToggleSnapshot" title="Tampilkan / sembunyikan panel snapshot kanan">◧ Snapshot</button>
+        <button class="btn-accent-sm" id="btnOpenBuilder" title="Rakit dan kirim paket custom ke topologi">✚ Paket Custom</button>
+        <button class="btn-secondary" id="btnExportPcap" title="Unduh paket aktif sebagai file .pcap standar Wireshark">⬇ .pcap</button>
+      </div>
+    </header>
+
+    <!-- Context Controls + Live Telemetry Strip -->
+    <section class="context-ribbon">
+      <div class="ribbon-pane active" id="ribbonSimulation">
+        <div class="ribbon-group">
+          <span class="ribbon-label">Skenario:</span>
+          <button class="chip-btn active" data-scenario="http_full">Alur Web (ARP → DNS → TCP → HTTP)</button>
+          <button class="chip-btn" data-scenario="traceroute">Traceroute &amp; TTL Expiry</button>
+          <button class="chip-btn" data-scenario="arp_broadcast">ARP Broadcast &amp; Switch</button>
+          <button class="chip-btn" data-scenario="fragmentation">Fragmentasi IPv4 (MTU 256B)</button>
+        </div>
+        <div class="playback-controls">
+          <button class="ctrl-btn" id="btnPrevPkt" title="Paket Sebelumnya">⏮</button>
+          <button class="ctrl-btn primary" id="btnPlayPause" title="Putar / Jeda Animasi">▶ Putar</button>
+          <button class="ctrl-btn" id="btnNextPkt" title="Paket Berikutnya">⏭</button>
+          <label class="speed-select-wrap">
+            <span>Speed</span>
+            <select id="selAnimSpeed">
+              <option value="0.5">0.5x</option>
+              <option value="1" selected>1x</option>
+              <option value="2">2x</option>
+              <option value="3.5">3.5x</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="ribbon-pane" id="ribbonCapture">
+        <div class="dropzone-inline" id="pcapDropzone">
+          <input type="file" id="pcapFileInput" accept=".pcap,.pcapng,.cap" hidden />
+          <span>Tarik file <strong>.pcap / .pcapng</strong> atau</span>
+          <button class="btn-accent-sm" id="btnChoosePcap">Pilih File</button>
+        </div>
+        <div class="ribbon-group">
+          <span class="ribbon-label">Preset Capture:</span>
+          <button class="chip-btn" data-sample-pcap="sample_anomaly">Sample Auth + Port Scan</button>
+          <button class="chip-btn" data-sample-pcap="sample_frag">Sample Fragmentasi UDP + Ping</button>
+        </div>
+        <div class="capture-status-badge mono" id="captureFileBadge">Belum ada file dimuat</div>
+      </div>
+
+      <div class="ribbon-pane" id="ribbonLive">
+        <div class="live-status-pill" id="liveServerStatus">
+          <span class="status-dot offline"></span>
+          <span>Memeriksa driver Npcap...</span>
+        </div>
+        <div class="live-controls">
+          <label class="inline-field">
+            <span>Interface</span>
+            <select id="selLiveIface" disabled>
+              <option value="">(Jalankan netpulse.exe)</option>
+            </select>
+          </label>
+          <label class="inline-field">
+            <span>Filter BPF</span>
+            <input type="text" id="inpLiveFilter" placeholder="mis. tcp port 80 or udp port 53" />
+          </label>
+          <div class="bpf-presets">
+            <button type="button" class="tiny-chip" data-bpf-preset="">Semua</button>
+            <button type="button" class="tiny-chip" data-bpf-preset="tcp port 80 or tcp port 443">Web 80/443</button>
+            <button type="button" class="tiny-chip" data-bpf-preset="udp port 53">DNS</button>
+            <button type="button" class="tiny-chip" data-bpf-preset="icmp">ICMP</button>
+          </div>
+          <label class="inline-field narrow">
+            <span>Durasi (d)</span>
+            <input type="number" id="inpLiveDuration" value="12" min="2" max="180" />
+          </label>
+          <label class="inline-field narrow">
+            <span>Maks</span>
+            <input type="number" id="inpLiveCount" value="100" min="5" max="2000" />
+          </label>
+          <button class="btn-accent-sm" id="btnStartLive" disabled>● Mulai Npcap</button>
+          <button class="btn-danger-sm hidden" id="btnStopLive">⏹ Hentikan</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Telemetry KPI Strip -->
+    <section class="telemetry-strip" aria-label="Ringkasan Telemetri">
+      <div class="tele-kpi clickable" id="kpiCardPkts" title="Klik untuk reset filter dan tampilkan semua paket">
+        <span class="tele-lbl">Paket Aktif</span>
+        <strong class="mono" id="kpiTotalPkts">0</strong>
+      </div>
+      <div class="tele-kpi clickable" id="kpiCardBytes" title="Klik untuk membuka Analitik Trafik">
+        <span class="tele-lbl">Total Volume</span>
+        <strong class="mono" id="kpiTotalBytes">0 B</strong>
+      </div>
+      <div class="tele-kpi clickable" id="kpiCardChecksum" title="Klik untuk membuka Analitik & Integritas Checksum">
+        <span class="tele-lbl">Integritas Checksum</span>
+        <strong class="mono" id="kpiChecksumRate">100%</strong>
+      </div>
+      <div class="tele-kpi clickable" id="kpiCardProto" title="Klik untuk memfilter berdasarkan protokol dominan">
+        <span class="tele-lbl">Protokol Dominan</span>
+        <strong class="mono" id="kpiTopProto">-</strong>
+      </div>
+      <div class="tele-kpi wide clickable" id="kpiCardHopDiff" title="Klik untuk membedah mutasi byte pada Header Bit & Hex Diff">
+        <span class="tele-lbl">Mutasi Hop Aktif</span>
+        <strong class="mono" id="kpiHopDiff">Hop Asal (Belum ada mutasi)</strong>
+      </div>
+    </section>
+
+    <!-- 3-Panel Studio Grid -->
+    <main class="studio-grid" id="studioGrid">
+      <!-- Panel 1: Left Packet Stream & Filter -->
+      <aside class="packet-sidebar">
+        <div class="sidebar-top">
+          <div class="sidebar-title-row">
+            <h2>Aliran Paket (<span id="lblPacketCount">0</span>)</h2>
+            <span class="source-pill mono" id="lblActiveSource">C11+C++17</span>
+          </div>
+          <div class="filter-bar">
+            <input type="text" id="inpDisplayFilter" placeholder="Filter: tcp, dns, ip == 192.168.1.10, flags.syn" />
+            <button class="icon-btn" id="btnClearFilter" title="Bersihkan filter">✕</button>
+          </div>
+          <div class="filter-quick-chips">
+            <button class="tiny-chip active" data-quick-filter="">Semua</button>
+            <button class="tiny-chip" data-quick-filter="tcp">TCP</button>
+            <button class="tiny-chip" data-quick-filter="udp">UDP</button>
+            <button class="tiny-chip" data-quick-filter="dns">DNS</button>
+            <button class="tiny-chip" data-quick-filter="http">HTTP</button>
+            <button class="tiny-chip" data-quick-filter="icmp">ICMP</button>
+            <button class="tiny-chip" data-quick-filter="arp">ARP</button>
+          </div>
+        </div>
+
+        <div class="packet-table-wrap">
+          <table class="packet-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Waktu</th>
+                <th>Alur &amp; Info</th>
+                <th>Proto</th>
+                <th>Len</th>
+              </tr>
+            </thead>
+            <tbody id="packetListBody"></tbody>
+          </table>
+        </div>
+
+        <div class="packet-story-box">
+          <div class="story-title">Narasi Perjalanan Paket</div>
+          <p id="packetStoryText">Pilih paket untuk melihat detail rute dan struktur header.</p>
+        </div>
+      </aside>
+
+      <!-- Panel 2: Center Visualization Stage -->
+      <section class="viz-stage">
+        <div class="viz-tabs" role="tablist">
+          <button class="viz-tab active" data-tab="topology">🗺️ Topologi &amp; Hop Diff</button>
+          <button class="viz-tab" data-tab="encapsulation">🧬 Enkapsulasi OSI &amp; Sinyal</button>
+          <button class="viz-tab" data-tab="inspector">🔬 Header Bit &amp; Hex Diff</button>
+          <button class="viz-tab" data-tab="sequence">📶 Sequence Diagram</button>
+          <button class="viz-tab" data-tab="stats">📊 Analitik Trafik</button>
+        </div>
+
+        <div class="viz-panels">
+          <div class="viz-panel active" id="panelTopology"></div>
+          <div class="viz-panel" id="panelEncapsulation"></div>
+          <div class="viz-panel" id="panelInspector"></div>
+          <div class="viz-panel" id="panelSequence"></div>
+          <div class="viz-panel" id="panelStats"></div>
+        </div>
+      </section>
+
+      <!-- Panel 3: Right Quick-Snapshot Inspector -->
+      <aside class="snapshot-sidebar" id="snapshotSidebar">
+        <div class="snapshot-head">
+          <h3>⚡ Snapshot Paket</h3>
+          <span class="mono badge-mini" id="snapPktBadge">#-</span>
+        </div>
+        <div class="snapshot-body" id="snapshotBody">
+          <div class="muted-text">Pilih paket untuk melihat ringkasan cepat L2–L7 dan matriks TCP Flags.</div>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Modal Builder Paket Custom (Merakit & menyuntikkan paket ke engine C11/C++17 atau JS fallback) -->
+  <div class="modal-backdrop hidden" id="builderModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>✚ Rakit &amp; Kirim Paket Custom (Engine C11 + C++17)</h3>
+        <button class="icon-btn" id="btnCloseBuilder">✕</button>
+      </div>
+      <div class="builder-presets">
+        <span class="muted-text" style="font-size:11.5px;">Template Cepat:</span>
+        <button type="button" class="tiny-chip" data-bld-preset="http">🌐 HTTP GET</button>
+        <button type="button" class="tiny-chip" data-bld-preset="dns">🔎 DNS Lookup</button>
+        <button type="button" class="tiny-chip" data-bld-preset="ttl_drop">⚠ Uji TTL Drop (TTL=2)</button>
+        <button type="button" class="tiny-chip" data-bld-preset="frag">🧩 Uji Fragmentasi (MTU 220)</button>
+      </div>
+      <form id="customPacketForm" class="builder-form">
+        <div class="form-row">
+          <label>Node Pengirim
+            <select id="bldSrc">
+              <option value="pc1">PC-Client (192.168.1.10)</option>
+              <option value="pc2">PC-Admin (192.168.1.20)</option>
+              <option value="web">Web-Server (203.0.113.80)</option>
+              <option value="dns">DNS-Server (203.0.113.53)</option>
+            </select>
+          </label>
+          <label>Node Tujuan
+            <select id="bldDst">
+              <option value="web" selected>Web-Server (203.0.113.80)</option>
+              <option value="dns">DNS-Server (203.0.113.53)</option>
+              <option value="pc2">PC-Admin (192.168.1.20)</option>
+              <option value="pc1">PC-Client (192.168.1.10)</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="form-row">
+          <label>Protokol
+            <select id="bldProto">
+              <option value="TCP">TCP</option>
+              <option value="HTTP">HTTP/1.1 (over TCP)</option>
+              <option value="UDP">UDP</option>
+              <option value="DNS">DNS (over UDP)</option>
+              <option value="ICMP">ICMP Ping</option>
+              <option value="ARP">ARP Request</option>
+            </select>
+          </label>
+          <label>TTL (Time To Live)
+            <input type="number" id="bldTtl" value="64" min="1" max="255" />
+          </label>
+          <label>MTU Link (uji fragmentasi)
+            <input type="number" id="bldMtu" value="1500" min="88" max="1500" />
+          </label>
+        </div>
+
+        <div class="form-row" id="bldPortsRow">
+          <label>Port Sumber
+            <input type="number" id="bldSrcPort" value="55120" min="1" max="65535" />
+          </label>
+          <label>Port Tujuan
+            <input type="number" id="bldDstPort" value="80" min="1" max="65535" />
+          </label>
+          <label>Seq Num (TCP)
+            <input type="number" id="bldSeq" value="1000" min="0" />
+          </label>
+        </div>
+
+        <div class="form-row" id="bldFlagsRow">
+          <div class="flags-group">
+            <span>TCP Flags:</span>
+            <label class="chk"><input type="checkbox" id="flgSyn" checked /> SYN</label>
+            <label class="chk"><input type="checkbox" id="flgAck" /> ACK</label>
+            <label class="chk"><input type="checkbox" id="flgPsh" /> PSH</label>
+            <label class="chk"><input type="checkbox" id="flgFin" /> FIN</label>
+            <label class="chk"><input type="checkbox" id="flgRst" /> RST</label>
+          </div>
+        </div>
+
+        <label id="bldPayloadWrap">Payload / Pesan Aplikasi
+          <textarea id="bldPayload" rows="3" placeholder="Isi payload data atau domain DNS...">Hello from NetPulse C/C++ Engine!</textarea>
+        </label>
+
+        <div class="modal-actions">
+          <span class="sub-hint">Tips: Atur <strong>TTL = 1 atau 2</strong> untuk melihat router membuang paket, atau turunkan <strong>MTU</strong> agar paket terpecah!</span>
+          <button type="submit" class="btn-accent">🚀 Kirim ke Topologi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Panduan Belajar Interaktif (Konsep jaringan + tombol demo sekali klik) -->
+  <div class="modal-backdrop hidden" id="guideModal">
+    <div class="modal-card wide-modal">
+      <div class="modal-head">
+        <h3>❓ Panduan Memahami Visualisasi Paket Jaringan</h3>
+        <button class="icon-btn" id="btnCloseGuide">✕</button>
+      </div>
+      <div class="guide-content">
+        <div class="guide-grid">
+          <div class="guide-card">
+            <h4>1. Perjalanan Paket (Topologi &amp; Hop Diff)</h4>
+            <p>Setiap paket bergerak dari pengirim menuju tujuan melalui <strong>Switch (Layer 2)</strong> dan <strong>Router (Layer 3)</strong>:</p>
+            <ul>
+              <li><strong>Switch-LAN</strong> hanya membaca <em>MAC Address</em> dan meneruskan frame tanpa mengubah isi IP atau TTL.</li>
+              <li><strong>Router</strong> membuka header Layer 3, <strong>mengurangi TTL sebanyak 1</strong>, menghitung ulang <em>IPv4 Checksum</em>, dan mengganti <em>MAC Source/Destination</em> untuk segmen berikutnya.</li>
+              <li><strong>Interaksi:</strong> Klik node perangkat untuk membuka <em>Routing/ARP/MAC Table</em>, klik tombol <strong>Hop</strong> untuk melihat perubahan byte antar router, atau seret node untuk mengatur posisi.</li>
+            </ul>
+            <button class="btn-accent-sm" data-guide-demo="traceroute">▶ Coba Demo TTL Habis (Traceroute)</button>
+          </div>
+
+          <div class="guide-card">
+            <h4>2. Enkapsulasi OSI &amp; Sinyal Fisik L1</h4>
+            <p>Data aplikasi dibungkus bertahap seperti boneka Rusia dari Layer 7 menuju Layer 1 sebelum dikirim lewat kabel/udara:</p>
+            <ul>
+              <li><strong>L7 Application:</strong> Isi pesan asli (mis. perintah <code>GET /api/status</code> atau query DNS).</li>
+              <li><strong>L4 Transport (TCP/UDP):</strong> Menambah Port sumber/tujuan, Sequence/Ack, dan Flags kontrol.</li>
+              <li><strong>L3 Network (IPv4/IPv6):</strong> Menambah IP sumber/tujuan dan TTL untuk routing jarak jauh.</li>
+              <li><strong>L2 Data Link (Ethernet) &amp; L1:</strong> Menambah MAC Address lalu mengubah bit menjadi sinyal tegangan listrik (<em>Manchester / NRZ</em>).</li>
+            </ul>
+            <button class="btn-accent-sm" data-guide-demo="encap">🧬 Buka Tab Enkapsulasi</button>
+          </div>
+
+          <div class="guide-card">
+            <h4>3. Membaca Header Bit RFC &amp; Hex Diff</h4>
+            <p>Setiap kotak di diagram 32-bit merepresentasikan bit nyata pada header protokol standar RFC (4 baris × 32 bit).</p>
+            <ul>
+              <li>Arahkan kursor atau klik field di <em>Protocol Tree</em>, <em>Diagram Bit</em>, atau <em>Hex Dump</em> — ketiganya tersinkronisasi otomatis.</li>
+              <li>Byte bertanda <strong>oranye</strong> menandakan <strong>byte yang berubah di hop router saat ini</strong> (MAC, TTL, dan Checksum).</li>
+            </ul>
+            <button class="btn-accent-sm" data-guide-demo="diff">🔬 Lihat Contoh Mutasi Byte Router</button>
+          </div>
+
+          <div class="guide-card">
+            <h4>4. Sequence Diagram, Analitik &amp; Filter Cepat</h4>
+            <p><em>Sequence Diagram</em> memperlihatkan urutan waktu komunikasi antar IP. Di tab <em>Analitik</em>, Anda dapat mengklik bar protokol, IP pengirim, atau flag TCP untuk langsung memfilter daftar paket.</p>
+            <div class="guide-filter-examples">
+              <span class="muted-text" style="font-size:11px;">Contoh Filter (klik untuk coba):</span>
+              <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;">
+                <button class="tiny-chip" data-guide-filter="tcp">tcp</button>
+                <button class="tiny-chip" data-guide-filter="dns">dns</button>
+                <button class="tiny-chip" data-guide-filter="flags.syn">flags.syn</button>
+                <button class="tiny-chip" data-guide-filter="ip == 192.168.1.10">ip == 192.168.1.10</button>
+                <button class="tiny-chip" data-guide-filter="port == 80">port == 80</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Urutan pemuatan modul JS frontend: Protokol Biner -> Parser PCAP -> Simulator -> View Panels -> Controller Utama -->
+  <script defer src="js/protocols.js"></script>
+  <script defer src="js/pcap-parser.js"></script>
+  <script defer src="js/simulator.js"></script>
+  <script defer src="js/views/topology.js"></script>
+  <script defer src="js/views/encapsulation.js"></script>
+  <script defer src="js/views/inspector.js"></script>
+  <script defer src="js/views/sequence.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
